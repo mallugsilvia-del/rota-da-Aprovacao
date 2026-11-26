@@ -278,10 +278,6 @@ let indiceQuestao = 0;
 let dicasAbertas = new Set();
 let ordemAleatoria = [];
 let usuarioAtual = null;
-let nicknameAtual = "";
-let nomeRealAtual = "";
-let nicknamePendenteCadastro = "";
-let nomePendenteCadastro = "";
 let temporizadorSincronizacao = null;
 let carregandoProgressoNuvem = false;
 
@@ -621,39 +617,15 @@ document.getElementById("limpar-progresso").addEventListener("click",()=>{
    Não exige npm, compilação ou Node.js no computador da escola. */
 const bancoFirebase = window.ROTA_FIREBASE_ATIVO ? firebase.firestore() : null;
 const autenticacaoFirebase = window.ROTA_FIREBASE_ATIVO ? firebase.auth() : null;
-// Cloud Functions da região de São Paulo. Elas preservam e-mail/senha no Firebase Auth.
-const funcoesFirebase = window.ROTA_FIREBASE_ATIVO && firebase.functions
-  ? firebase.app().functions("southamerica-east1") : null;
-async function chamarFuncaoConta(nome, dados) {
-  if(!funcoesFirebase)throw new Error("O serviço de login por nickname não está disponível. Publique as Cloud Functions descritas no guia CONFIGURAR_LOGIN_NICKNAME.txt.");
-  try { return (await funcoesFirebase.httpsCallable(nome)(dados)).data; }
-  catch(erro) {
-    if(erro.code === "functions/not-found" || erro.code === "functions/unavailable")
-      throw new Error("Login por nickname ainda não ativado no Firebase. Publique as Cloud Functions incluídas no ZIP.");
-    throw erro;
-  }
-}
-let loginLegadoEmail = false;
 let questoesAdmin = [];
 
 /* ---------- 11.1. CONTA E HISTÓRICO DO ESTUDANTE ---------- */
-function validarNickname(valor) {
-  const nickname=String(valor||"").trim();
-  if(!/^[A-Za-z0-9_.]{3,20}$/.test(nickname)) {
-    throw new Error("O nickname deve ter de 3 a 20 caracteres: letras, números, ponto ou underline, sem espaços.");
-  }
-  return nickname;
-}
-function nomeExibicaoUsuario() {
-  return nicknameAtual || usuarioAtual?.displayName || usuarioAtual?.email?.split("@")[0] || "Estudante";
-}
-
 function textoErroAutenticacao(erro) {
   const codigo=erro?.code||"";
   const mensagens={
-    "auth/invalid-credential":"Credenciais incorretas. Confira o nickname e a senha, ou utilize a recuperação de senha.",
-    "auth/user-not-found":"Conta não encontrada. Confira seus dados ou crie sua conta.",
-    "auth/wrong-password":"Senha incorreta. Tente novamente ou use “Esqueci minha senha”.",
+    "auth/invalid-credential":"E-mail ou senha não reconhecidos. Se este for seu primeiro acesso, crie uma conta; se esqueceu a senha, use a recuperação.",
+    "auth/user-not-found":"Não encontramos uma conta com este e-mail. Confira o endereço ou crie sua conta.",
+    "auth/wrong-password":"A senha não confere. Tente novamente ou use “Esqueci minha senha”.",
     "auth/email-already-in-use":"Este e-mail já possui uma conta. Use a aba Entrar ou recupere sua senha.",
     "auth/weak-password":"Escolha uma senha com pelo menos 6 caracteres.",
     "auth/invalid-email":"Digite um endereço de e-mail válido.",
@@ -662,13 +634,7 @@ function textoErroAutenticacao(erro) {
     "auth/popup-blocked":"O navegador bloqueou a janela do Google. Libere pop-ups e tente novamente.",
     "auth/popup-closed-by-user":"A janela de login foi fechada antes da conclusão.",
     "auth/too-many-requests":"Muitas tentativas em pouco tempo. Aguarde alguns minutos ou redefina sua senha.",
-    "auth/network-request-failed":"Falha de conexão. Confira a internet e tente novamente.",
-    "functions/unauthenticated":"Nickname ou senha incorretos.",
-    "functions/permission-denied":"Essa conta não pode entrar pela área de estudantes. Use o acesso administrativo.",
-    "functions/already-exists":"Este nickname já está em uso. Escolha outro.",
-    "functions/invalid-argument":"Nickname inválido. Use de 3 a 20 caracteres, sem espaços.",
-    "functions/resource-exhausted":"Muitas tentativas. Aguarde e tente novamente.",
-    "functions/deadline-exceeded":"O login demorou demais. Tente novamente."
+    "auth/network-request-failed":"Falha de conexão. Confira a internet e tente novamente."
   };
   return mensagens[codigo]||erro?.message||"Não foi possível concluir o acesso. Tente novamente.";
 }
@@ -691,7 +657,7 @@ async function sincronizarEstadoAgora() {
   if(!usuarioAtual||!bancoFirebase)return;
   try {
     await bancoFirebase.collection("usuarios").doc(usuarioAtual.uid).set({
-      nome:nomeRealAtual||usuarioAtual.displayName||usuarioAtual.email?.split("@")[0]||"Estudante",
+      nome:usuarioAtual.displayName||usuarioAtual.email?.split("@")[0]||"Estudante",
       email:usuarioAtual.email||"",
       avatar:avatarSelecionado,
       progresso:{
@@ -729,9 +695,6 @@ async function carregarEstadoNuvem(usuario) {
     const documento=await bancoFirebase.collection("usuarios").doc(usuario.uid).get();
     if(documento.exists){
       const dadosPerfil=documento.data();
-      // Conserva apelidos já salvos e mantém compatibilidade com contas antigas.
-      if(!nicknamePendenteCadastro)nicknameAtual=dadosPerfil.nickname||usuario.displayName||usuario.email?.split("@")[0]||"Estudante";
-      if(!nomePendenteCadastro)nomeRealAtual=dadosPerfil.nome||usuario.displayName||"";
       if(avatarValido(dadosPerfil.avatar)){
         avatarSelecionado=dadosPerfil.avatar;
         salvarAvatarLocal(usuario.uid,avatarSelecionado);
@@ -790,7 +753,7 @@ function abrirModoRevisao(modo) {
    Escolha salva por usuário no Firestore, além do armazenamento local.
 */
 const AVATARES=[
-  {id:"aurora",nome:"Aurora",fundo:"#c4b5fd",roupa:"#6632bb",silhueta:"#332056",cabelo:0},
+  {id:"aurora",nome:"Aurora",fundo:"#DCE7F0",roupa:"#3977A8",silhueta:"#183B63",cabelo:0},
   {id:"safira",nome:"Safira",fundo:"#a5b4fc",roupa:"#3d398f",silhueta:"#21184b",cabelo:1},
   {id:"luna",nome:"Luna",fundo:"#fbcfe8",roupa:"#af4383",silhueta:"#512148",cabelo:2},
   {id:"sol",nome:"Sol",fundo:"#f9d8ac",roupa:"#945e3b",silhueta:"#49304f",cabelo:3},
@@ -866,13 +829,10 @@ function renderizarConta() {
     return;
   }
   desconectada.hidden=true; conectada.hidden=false;
-  const nickname=nomeExibicaoUsuario();
-  navTexto.textContent=`@${nickname.split(" ")[0]}`;
-  document.getElementById("aluno-nome").textContent=`@${nickname}`;
-  document.getElementById("aluno-nome-real").textContent=nomeRealAtual||"";
-  const emailImportado=String(usuarioAtual.email||"").toLowerCase().endsWith("@contas-rota.invalid");
-  document.getElementById("aluno-email").textContent=emailImportado?"E-mail de recuperação pendente":(usuarioAtual.email||"Conta conectada");
-  document.getElementById("email-provisorio-aviso").hidden=!emailImportado;
+  const nome=usuarioAtual.displayName||usuarioAtual.email?.split("@")[0]||"Estudante";
+  navTexto.textContent=nome.split(" ")[0];
+  document.getElementById("aluno-nome").textContent=nome;
+  document.getElementById("aluno-email").textContent=usuarioAtual.email||"Conta conectada";
   desenharAvatares();
   aviso.classList.add("sincronizado");
   aviso.innerHTML='<span>✓</span><p><strong>Progresso sincronizado.</strong> Suas respostas e favoritas acompanham sua conta.</p>';
@@ -900,35 +860,11 @@ document.querySelectorAll("[data-auth-tab]").forEach(botao=>botao.addEventListen
   mensagemConta("");
 }));
 
-// O aluno entra com nickname; e-mail só para migração de contas antigas e recuperação.
-document.getElementById("alternar-login-antigo").addEventListener("click",()=>{
-  loginLegadoEmail=!loginLegadoEmail;
-  const rotulo=document.getElementById("aluno-login-rotulo");
-  const campo=document.getElementById("aluno-login-nickname");
-  rotulo.firstChild.textContent=loginLegadoEmail?"E-mail":"Nickname";
-  campo.type=loginLegadoEmail?"email":"text";
-  campo.placeholder=loginLegadoEmail?"seu@email.com":"Seu nickname";
-  campo.value="";
-  document.getElementById("alternar-login-antigo").textContent=loginLegadoEmail
-    ?"Voltar ao login por nickname":"Tenho conta antiga: entrar com e-mail";
-  mensagemConta(loginLegadoEmail?"Use seu e-mail uma vez. Depois, confirme o nickname no perfil para acessar com ele.":"Digite seu nickname e sua senha.","info");
-  campo.focus();
-});
-
 document.getElementById("form-login-aluno").addEventListener("submit",async evento=>{
   evento.preventDefault(); mensagemConta("Entrando…","info");
-  const login=document.getElementById("aluno-login-nickname").value.trim();
-  const senha=document.getElementById("aluno-login-senha").value;
   try {
     if(!autenticacaoFirebase)throw {code:"auth/operation-not-allowed"};
-    if(loginLegadoEmail){
-      await autenticacaoFirebase.signInWithEmailAndPassword(login,senha);
-    } else {
-      const nickname=validarNickname(login.replace(/^@/,""));
-      const resposta=await chamarFuncaoConta("loginComNickname",{nickname,senha});
-      if(!resposta?.token)throw new Error("A autenticação não retornou um token válido.");
-      await autenticacaoFirebase.signInWithCustomToken(resposta.token);
-    }
+    await autenticacaoFirebase.signInWithEmailAndPassword(document.getElementById("aluno-login-email").value.trim(),document.getElementById("aluno-login-senha").value);
     mensagemConta("Conta conectada. Seu histórico está sendo sincronizado.","sucesso");
   } catch(erro) { mensagemConta(textoErroAutenticacao(erro),"erro"); }
 });
@@ -936,9 +872,6 @@ document.getElementById("form-login-aluno").addEventListener("submit",async even
 document.getElementById("form-cadastro-aluno").addEventListener("submit",async evento=>{
   evento.preventDefault();
   const nome=document.getElementById("aluno-cadastro-nome").value.trim();
-  let nickname;
-  try { nickname=validarNickname(document.getElementById("aluno-cadastro-nickname").value); }
-  catch(erro) { return mensagemConta(erro.message,"erro"); }
   const email=document.getElementById("aluno-cadastro-email").value.trim();
   const senha=document.getElementById("aluno-cadastro-senha").value;
   const confirmacao=document.getElementById("aluno-cadastro-confirmar").value;
@@ -946,100 +879,23 @@ document.getElementById("form-cadastro-aluno").addEventListener("submit",async e
   mensagemConta("Criando sua conta…","info");
   try {
     if(!autenticacaoFirebase)throw {code:"auth/operation-not-allowed"};
-    const disponibilidade=await chamarFuncaoConta("verificarNickname",{nickname});
-    if(!disponibilidade?.disponivel)throw {code:"functions/already-exists"};
     const avatarCadastro=avatarSelecionado;
-    // onAuthStateChanged pode disparar antes de o cadastro terminar.
-    nicknamePendenteCadastro=nickname;
-    nomePendenteCadastro=nome;
     const credencial=await autenticacaoFirebase.createUserWithEmailAndPassword(email,senha);
-    // Reserva no servidor de forma atômica: dois alunos não podem ter o mesmo nickname.
-    try { await chamarFuncaoConta("reservarNickname",{nickname}); }
-    catch(erro) {
-      // A conta do Firebase já existe. Não a excluímos e não apagamos seu histórico.
-      mensagemConta("Sua conta foi criada, mas o nickname não pôde ser reservado: "+textoErroAutenticacao(erro)+". Escolha outro em Editar nickname no perfil.","erro");
-      nicknamePendenteCadastro=""; nomePendenteCadastro="";
-      return;
-    }
-    await credencial.user.updateProfile({displayName:nickname});
+    await credencial.user.updateProfile({displayName:nome});
     usuarioAtual=credencial.user;
-    nicknameAtual=nickname;
-    nomeRealAtual=nome;
     avatarSelecionado=avatarCadastro;
     salvarAvatarLocal(credencial.user.uid,avatarCadastro);
     desenharAvatares();
     await sincronizarEstadoAgora(); renderizarConta();
-    mensagemConta("Conta criada! Na próxima vez, entre com seu nickname e sua senha.","sucesso");
-    nicknamePendenteCadastro="";
-    nomePendenteCadastro="";
-  } catch(erro) {
-    nicknamePendenteCadastro="";
-    nomePendenteCadastro="";
-    mensagemConta(textoErroAutenticacao(erro),"erro");
-  }
+  } catch(erro) { mensagemConta(textoErroAutenticacao(erro),"erro"); }
 });
 
-// Contas importadas sem e-mail real podem adicionar um endereço verificável
-// preservando UID, nickname, senha e histórico. Não é obrigatório para login,
-// mas é necessário para recuperação futura da senha.
-document.getElementById("form-email-recuperacao").addEventListener("submit",async evento=>{
-  evento.preventDefault();
-  const aviso=document.getElementById("email-recuperacao-feedback");
-  const email=document.getElementById("email-recuperacao-novo").value.trim();
+document.getElementById("recuperar-senha").addEventListener("click",async()=>{
+  const email=document.getElementById("aluno-login-email").value.trim();
+  if(!email)return mensagemConta("Digite seu e-mail acima para receber o link de recuperação.","erro");
   try {
-    if(!usuarioAtual||!String(usuarioAtual.email||"").toLowerCase().endsWith("@contas-rota.invalid"))
-      throw new Error("Sua conta já possui um e-mail de recuperação.");
-    if(!email||!email.includes("@"))throw new Error("Informe um e-mail válido.");
-    if(typeof usuarioAtual.verifyBeforeUpdateEmail!=="function")
-      throw new Error("Atualize a página e tente novamente. Seu navegador não possui a função de verificação de e-mail.");
-    await usuarioAtual.verifyBeforeUpdateEmail(email);
-    aviso.textContent="Enviamos uma confirmação ao novo e-mail. Abra a mensagem e confirme o endereço. Depois, atualize a página.";
-  }catch(erro){
-    if(erro?.code==="auth/requires-recent-login")aviso.textContent="Por segurança, saia e entre novamente antes de trocar o e-mail.";
-    else if(erro?.code==="auth/email-already-in-use")aviso.textContent="Esse e-mail já pertence a outra conta. Use outro endereço.";
-    else aviso.textContent=erro?.message||"Não foi possível enviar o e-mail de confirmação.";
-  }
-});
-
-document.getElementById("editar-nickname").addEventListener("click",()=>{
-  const formulario=document.getElementById("form-editar-nickname");
-  formulario.hidden=!formulario.hidden;
-  document.getElementById("nickname-novo").value=nicknameAtual||"";
-  document.getElementById("nickname-mensagem").textContent="";
-  if(!formulario.hidden)document.getElementById("nickname-novo").focus();
-});
-document.getElementById("cancelar-nickname").addEventListener("click",()=>{
-  document.getElementById("form-editar-nickname").hidden=true;
-});
-document.getElementById("form-editar-nickname").addEventListener("submit",async evento=>{
-  evento.preventDefault();
-  const retorno=document.getElementById("nickname-mensagem");
-  try {
-    if(!usuarioAtual||!bancoFirebase)throw new Error("Entre em sua conta para alterar o nickname.");
-    const novo=validarNickname(document.getElementById("nickname-novo").value);
-    retorno.textContent="Salvando...";
-    await chamarFuncaoConta("reservarNickname",{nickname:novo});
-    await usuarioAtual.updateProfile({displayName:novo});
-    nicknameAtual=novo;
-    renderizarConta();
-    await sincronizarEstadoAgora();
-    retorno.textContent="Nickname atualizado!";
-    setTimeout(()=>{document.getElementById("form-editar-nickname").hidden=true;},950);
-  } catch(erro) { retorno.textContent=textoErroAutenticacao(erro); }
-});
-
-document.getElementById("recuperar-senha").addEventListener("click",()=>{
-  const area=document.getElementById("recuperar-senha-area");
-  area.hidden=!area.hidden;
-  if(!area.hidden)document.getElementById("aluno-recuperacao-email").focus();
-});
-document.getElementById("enviar-recuperacao").addEventListener("click",async()=>{
-  const email=document.getElementById("aluno-recuperacao-email").value.trim();
-  if(!email)return mensagemConta("Informe o e-mail cadastrado para recuperar a senha.","erro");
-  try {
-    if(!autenticacaoFirebase)throw {code:"auth/operation-not-allowed"};
     await autenticacaoFirebase.sendPasswordResetEmail(email);
-    mensagemConta("Se a conta existir, você receberá um link no e-mail. Confira também o spam.","sucesso");
+    mensagemConta("Enviamos um link de recuperação. Confira também a caixa de spam.","sucesso");
   } catch(erro) { mensagemConta(textoErroAutenticacao(erro),"erro"); }
 });
 
@@ -1431,8 +1287,6 @@ async function configurarAutenticacao() {
   avisoFirebase.innerHTML='<strong>Firebase conectado.</strong><p>Os estudantes veem as questões publicadas; somente administradores autorizados podem alterar o banco.</p>';
   autenticacaoFirebase.onAuthStateChanged(async usuario=>{
     usuarioAtual=usuario||null;
-    nicknameAtual=usuario?(nicknamePendenteCadastro||usuario.displayName||usuario.email?.split("@")[0]||"Estudante"):"";
-    nomeRealAtual=usuario?(nomePendenteCadastro||usuario.displayName||""):"";
     avatarSelecionado=lerAvatarLocal(usuario?.uid||"visitante")||lerAvatarLocal("visitante")||DEFAULT_AVATAR;
     desenharAvatares();
     renderizarConta();
@@ -1445,23 +1299,6 @@ async function configurarAutenticacao() {
     try {
       const permissao=await bancoFirebase.collection("admins").doc(usuario.uid).get();
       if(!permissao.exists||permissao.data().ativo!==true) {
-        // Migra o nickname da V7 sem alterar UID, senha ou histórico.
-        if(!nicknamePendenteCadastro){
-          try {
-            const perfil=await bancoFirebase.collection("usuarios").doc(usuario.uid).get();
-            if(!perfil.data()?.nicknameChave){
-              const anterior=validarNickname(perfil.data()?.nickname || usuario.displayName || "");
-              const resultado=await chamarFuncaoConta("reservarNickname",{nickname:anterior});
-              nicknameAtual=resultado.nickname;
-              await usuario.updateProfile({displayName:resultado.nickname});
-              renderizarConta();
-            }
-          } catch(erro) {
-            console.warn("Nickname antigo exige confirmação no perfil:",erro.code||erro.message);
-            const status=document.getElementById("status-sincronizacao");
-            if(status)status.textContent="Para entrar por nickname, escolha um nome disponível em Editar nickname.";
-          }
-        }
         loginAdmin.hidden=false; painelAdmin.hidden=true;
         document.getElementById("login-erro").textContent="Esta conta está conectada como estudante, mas não possui permissão administrativa. Para abrir o painel, entre com uma conta cadastrada em admins/{UID}.";
         return;
